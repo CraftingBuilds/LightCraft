@@ -1,7 +1,6 @@
 *.mp4
 *.flac
 *.mp3
-/renders
 .venv/
 renders/
 *.wav
