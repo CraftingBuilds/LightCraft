@@ -2,7 +2,6 @@
 *.flac
 *.mp3
 .venv/
-renders/
 *.wav
 media/
 
