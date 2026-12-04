@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <!-- LightCraft Geometry: Enneadecagon Lattice (19-gon) -->
+  <style>
+    :root{--gold:#d8c48a}
+    .g{fill:none;stroke:var(--gold);vector-effect:non-scaling-stroke}
+    .a{stroke-width:2.6;opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+    .b{stroke-width:2;opacity:.65}
+    .n{fill:var(--gold);opacity:.85}
+  </style>
+
+  <g transform="translate(540,540)">
+    <g class="g a">
+      <circle r="420"/>
+      <circle r="300"/>
+    </g>
+
+    <!-- outer 19-gon -->
+    <g class="g a">
+      <polygon points="
+      0,-400 131,-377 248,-309 334,-204 381,-74
+      385,64 345,195 265,304 152,377 20,408
+      -113,393 -236,331 -331,229 -387,99 -398,-41
+      -362,-176 -283,-286 -170,-360 -38,-390"/>
+    </g>
+
+    <!-- lattice connections -->
+    <g class="g b">
+      <line x1="0" y1="0" x2="0" y2="-400"/>
+      <line x1="0" y1="0" x2="334" y2="-204"/>
+      <line x1="0" y1="0" x2="-387" y2="99"/>
+      <line x1="0" y1="0" x2="265" y2="304"/>
+      <line x1="0" y1="0" x2="-283" y2="-286"/>
+    </g>
+
+    <g class="n">
+      <circle r="6"/>
+      <circle cx="0" cy="-400" r="4.5"/>
+      <circle cx="131" cy="-377" r="4.5"/>
+      <circle cx="248" cy="-309" r="4.5"/>
+      <circle cx="334" cy="-204" r="4.5"/>
+      <circle cx="381" cy="-74" r="4.5"/>
+      <circle cx="385" cy="64" r="4.5"/>
+      <circle cx="345" cy="195" r="4.5"/>
+      <circle cx="265" cy="304" r="4.5"/>
+      <circle cx="152" cy="377" r="4.5"/>
+      <circle cx="20" cy="408" r="4.5"/>
+      <circle cx="-113" cy="393" r="4.5"/>
+      <circle cx="-236" cy="331" r="4.5"/>
+      <circle cx="-331" cy="229" r="4.5"/>
+      <circle cx="-387" cy="99" r="4.5"/>
+      <circle cx="-398" cy="-41" r="4.5"/>
+      <circle cx="-362" cy="-176" r="4.5"/>
+      <circle cx="-283" cy="-286" r="4.5"/>
+      <circle cx="-170" cy="-360" r="4.5"/>
+      <circle cx="-38" cy="-390" r="4.5"/>
+    </g>
+  </g>
+</svg>

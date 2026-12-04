@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <!-- LightCraft Geometry: Fractal Triangle (Sierpinski Type) -->
+  <style>
+    :root{--gold:#d8c48a}
+    .g{fill:none;stroke:var(--gold);vector-effect:non-scaling-stroke}
+    .a{stroke-width:2.6;opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+    .b{stroke-width:1.6;opacity:.65}
+    .n{fill:var(--gold);opacity:.85}
+  </style>
+
+  <g transform="translate(540,540)">
+    <g class="g a">
+      <polygon points="0,-360 312,180 -312,180"/>
+    </g>
+
+    <g class="g b">
+      <!-- level 1 inner triangle -->
+      <polygon points="0,-180 156,90 -156,90"/>
+      <!-- level 2 subdivision -->
+      <polygon points="0,0 78,135 -78,135"/>
+      <polygon points="156,90 234,225 78,225"/>
+      <polygon points="-156,90 -234,225 -78,225"/>
+    </g>
+
+    <g class="n">
+      <circle r="6"/>
+      <circle cx="0" cy="-360" r="5"/>
+      <circle cx="312" cy="180" r="5"/>
+      <circle cx="-312" cy="180" r="5"/>
+    </g>
+  </g>
+</svg>

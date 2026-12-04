@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <!-- LightCraft Geometry: Octahedron Projection -->
+  <style>
+    :root{--gold:#d8c48a}
+    .g{fill:none;stroke:var(--gold);vector-effect:non-scaling-stroke}
+    .a{stroke-width:2.6;opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+    .b{stroke-width:2;opacity:.65}
+    .n{fill:var(--gold);opacity:.85}
+  </style>
+
+  <g transform="translate(540,540)">
+    <!-- bounding circles -->
+    <g class="g a">
+      <circle r="420"/>
+      <circle r="280"/>
+    </g>
+
+    <!-- vertical and horizontal lines -->
+    <g class="g a">
+      <line x1="0" y1="-360" x2="0" y2="360"/>
+      <line x1="-360" y1="0" x2="360" y2="0"/>
+    </g>
+
+    <!-- octahedron diamond -->
+    <g class="g a">
+      <polygon points="0,-360 260,0 0,360 -260,0"/>
+    </g>
+
+    <!-- diagonals -->
+    <g class="g b">
+      <line x1="-260" y1="0" x2="260" y2="0"/>
+      <line x1="0" y1="-360" x2="0" y2="360"/>
+    </g>
+
+    <!-- nodes -->
+    <g class="n">
+      <circle r="6"/>
+      <circle cx="0" cy="-360" r="5"/>
+      <circle cx="260" cy="0" r="5"/>
+      <circle cx="0" cy="360" r="5"/>
+      <circle cx="-260" cy="0" r="5"/>
+    </g>
+  </g>
+</svg>

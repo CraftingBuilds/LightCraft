@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <!-- LightCraft Geometry: Tetrahedron Projection -->
+  <style>
+    :root{--gold:#d8c48a}
+    .g{fill:none;stroke:var(--gold);vector-effect:non-scaling-stroke}
+    .a{stroke-width:2.6;opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+    .b{stroke-width:2;opacity:.65}
+    .n{fill:var(--gold);opacity:.85}
+  </style>
+  <g transform="translate(540,540)">
+    <!-- main circles + triangles -->
+    <g class="g a">
+      <circle r="420"/>
+      <circle r="260"/>
+
+      <!-- outer upright triangle -->
+      <polygon points="
+        0,-360
+        311.77,180
+        -311.77,180
+      "/>
+
+      <!-- inner inverted triangle -->
+      <polygon points="
+        0,216
+        -187.06,-108
+        187.06,-108
+      "/>
+    </g>
+
+    <!-- internal projection lines -->
+    <g class="g b">
+      <!-- from outer vertices to center -->
+      <line x1="0" y1="-360" x2="0" y2="0"/>
+      <line x1="311.77" y1="180" x2="0" y2="0"/>
+      <line x1="-311.77" y1="180" x2="0" y2="0"/>
+
+      <!-- connect outer to inner vertices -->
+      <line x1="0" y1="-360" x2="0" y2="216"/>
+      <line x1="0" y1="-360" x2="-187.06" y2="-108"/>
+      <line x1="0" y1="-360" x2="187.06" y2="-108"/>
+
+      <line x1="311.77" y1="180" x2="0" y2="216"/>
+      <line x1="311.77" y1="180" x2="187.06" y2="-108"/>
+      <line x1="311.77" y1="180" x2="-187.06" y2="-108"/>
+
+      <line x1="-311.77" y1="180" x2="0" y2="216"/>
+      <line x1="-311.77" y1="180" x2="-187.06" y2="-108"/>
+      <line x1="-311.77" y1="180" x2="187.06" y2="-108"/>
+    </g>
+
+    <!-- node markers -->
+    <g class="n">
+      <!-- center -->
+      <circle r="6"/>
+
+      <!-- outer triangle vertices -->
+      <circle cx="0" cy="-360" r="6"/>
+      <circle cx="311.77" cy="180" r="6"/>
+      <circle cx="-311.77" cy="180" r="6"/>
+
+      <!-- inner triangle vertices -->
+      <circle cx="0" cy="216" r="6"/>
+      <circle cx="-187.06" cy="-108" r="6"/>
+      <circle cx="187.06" cy="-108" r="6"/>
+    </g>
+  </g>
+</svg>

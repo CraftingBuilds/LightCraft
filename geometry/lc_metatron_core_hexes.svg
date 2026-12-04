@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" width="1080" height="1080">
+  <!-- LightCraft Geometry: Metatron Core Hexes -->
+  <style>
+    :root{--gold:#d8c48a}
+    .g{fill:none;stroke:var(--gold);vector-effect:non-scaling-stroke}
+    .a{stroke-width:2.6;opacity:.85;stroke-linecap:round;stroke-linejoin:round}
+    .b{stroke-width:2;opacity:.65}
+    .n{fill:var(--gold);opacity:.85}
+  </style>
+
+  <g transform="translate(540,540)">
+    <g class="g a">
+      <circle r="420"/>
+      <circle r="242"/>
+      <circle r="121"/>
+      <polygon points="0,-210 182,-105 182,105 0,210 -182,105 -182,-105"/>
+    </g>
+
+    <g class="g b">
+      <line x1="-182" y1="-105" x2="182" y2="105"/>
+      <line x1="-182" y1="105" x2="182" y2="-105"/>
+      <line x1="0" y1="-420" x2="0" y2="420"/>
+      <line x1="-420" y1="0" x2="420" y2="0"/>
+      <line x1="-210" y1="-364" x2="210" y2="364"/>
+      <line x1="-210" y1="364" x2="210" y2="-364"/>
+    </g>
+
+    <g class="n">
+      <circle r="6"/>
+      <circle cx="0" cy="-420" r="5"/>
+      <circle cx="420" cy="0" r="5"/>
+      <circle cx="0" cy="420" r="5"/>
+      <circle cx="-420" cy="0" r="5"/>
+      <circle cx="182" cy="-105" r="5"/>
+      <circle cx="182" cy="105" r="5"/>
+      <circle cx="-182" cy="105" r="5"/>
+      <circle cx="-182" cy="-105" r="5"/>
+    </g>
+  </g>
+</svg>
