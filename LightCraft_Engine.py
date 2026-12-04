@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-LightCraft_Engine_v🜍🜔☿2.0.py — LightCraft Engine v🜍🜔☿2.0
-Status: final
+LightCraft_Engine.py — LightCraft Engine v🜍🜔☿2.2
+Status: release candidate
 Hermetic alchemy: Sulfur 🜍, Salt 🜔, Mercury ☿.
+
+Integrity & Protocol Enforcement update. Retains the MoviePy/Pillow resize shim.
+Adds strict submode validation, unmetered middle, seven-second bookends,
+preflight and encoded-media checks, SHA-256 manifest and verification.
+External photosensitivity assessment remains separate; no safety certification.
 
 PHOTOSENSITIVE SEIZURE WARNING: flashing lights and moving high-contrast
 patterns can trigger seizures, even without a previous diagnosis. Hard strobe
@@ -18,14 +23,16 @@ Gamma / entrain / metaphysical labels describe artistic intent, not proven
 EEG entrainment, energy transduction, or medical treatment.
 
 TIMELINE (all markers use source-audio seconds, NOT title-card seconds):
-- A 6-second silent title precedes the audio; a 6-second end card follows.
+- A 7-second silent title precedes the audio; a 7-second end card follows.
 - Opening: 10 REAL seconds exhale, 4 BPM beats hold, then EXACTLY FOUR
   stanzas of inhale 4 / hold 4 / exhale 4 / hold 4 BPM beats. No timing jitter.
 - --way-open-end-time / --lyrics-start anchors the END of the fourth stanza.
   Omit it to begin the complete Opening at source time zero.
 - --way-close-time / --lyrics-end anchors the START of the once-only 16-second
   closing (4s in, 4s hold, 6s out, 2s pause), never a repeating cycle.
-- Before opening / after closing: unmetered. Middle defaults to 4-4-6-2 seconds.
+- Before opening / between opening and closing / after closing: unmetered.
+  No middle breathing cycle; opening and closing remain unchanged.
+  Non-seven-second cards are permitted only with both ceremonies disabled.
 - A short song/test gets a silent visual tail so breathing is NEVER truncated;
   --duration-limit bounds audio loading, not the cards or complete ceremony.
   Use --no-opening --no-closing for short technical render tests.
@@ -34,10 +41,10 @@ TIMELINE (all markers use source-audio seconds, NOT title-card seconds):
 - Preview timestamps address the ceremony/source timeline, not the cards.
 
 Examples:
-    python3 'LightCraft_Engine_v🜍🜔☿2.0.py' interactive
-    python3 'LightCraft_Engine_v🜍🜔☿2.0.py' render --audio song.wav --bpm 120 \
+    python3 'LightCraft_Engine.py' interactive
+    python3 'LightCraft_Engine.py' render --audio song.wav --bpm 120 \
         --lyrics-start 90 --lyrics-end 260 --title 'LightCraft' --intention 'Opening The Way'
-    python3 'LightCraft_Engine_v🜍🜔☿2.0.py' render --duration-limit 2 \
+    python3 'LightCraft_Engine.py' render --duration-limit 2 \
         --no-opening --no-closing --card-duration 0 --resolution test
 
 Lineage baked in:
@@ -66,7 +73,7 @@ Lineage baked in:
   - preview PNG mode
   - safer defaults: hard strobe is off unless explicitly enabled
 
-Requires Python 3.10+; MoviePy 1.x (not 2.x).
+Requires Python 3.10+; MoviePy 1.0.3 (not 2.x); system FFmpeg and FFprobe for render verification.
 
 Install on Ubuntu/Kubuntu:
     sudo apt update
@@ -78,23 +85,30 @@ Recommended project setup:
     python3 -m venv .venv
     source .venv/bin/activate
     pip install --upgrade pip
-    pip install numpy pillow cairosvg "moviepy>=1.0.3,<2" librosa soundfile
+    pip install numpy pillow cairosvg "moviepy==1.0.3" librosa soundfile
 
 Optional, only if you want lyric/structure analysis later:
     pip install openai-whisper torch
 
 First tests:
-    python3 LightCraft_Engine_v🜍🜔☿2.0.py diagnose
-    python3 LightCraft_Engine_v🜍🜔☿2.0.py preview --resolution test --output preview.png
-    python3 LightCraft_Engine_v🜍🜔☿2.0.py render --audio /path/to/song.wav --resolution test --duration-limit 20
+    python3 LightCraft_Engine.py diagnose
+    python3 LightCraft_Engine.py preview --resolution test --output preview.png
+    python3 LightCraft_Engine.py render --audio /path/to/song.wav --resolution test --duration-limit 20
 
 Full render:
-    python3 LightCraft_Engine_v🜍🜔☿2.0.py render --audio /path/to/song.wav --output ~/Projects/LightCraft/renders/output.mp4 --resolution hd
+    python3 LightCraft_Engine.py render --audio /path/to/song.wav --output ~/Projects/LightCraft/renders/output.mp4 --resolution hd
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.metadata
+import tempfile
+import uuid
+from datetime import datetime, timezone
+from fractions import Fraction
+from dataclasses import asdict
 import json
 import math
 import os
@@ -109,6 +123,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+
+import PIL.Image
+if not hasattr(PIL.Image, "ANTIALIAS"):
+    PIL.Image.ANTIALIAS = PIL.Image.Resampling.LANCZOS
 
 # --------------------------------------------------
 # Dependency checks
@@ -163,9 +181,12 @@ except Exception:
 # --------------------------------------------------
 
 APP_NAME = "LightCraft Engine"
-APP_VERSION_NUMBER = "2.0"
+APP_VERSION_NUMBER = "2.2"
 APP_VERSION = f"🜍🜔☿{APP_VERSION_NUMBER}"
-APP_STATUS = "final"
+APP_STATUS = "release candidate"
+CARD_DURATION_S = 7.0
+MANIFEST_SCHEMA_VERSION = 1
+ENGINE_RULESET = "LightCraft-engine-rules-2.2"
 SEIZURE_WARNING = (
     "[SEIZURE WARNING] Flashing lights / high-contrast patterns can trigger seizures. "
     "Safety mode reduces temporal changes, but cannot guarantee safety. "
@@ -314,11 +335,6 @@ class TranceConfig:
     profile: str = "deep_trance"
     submodes: set[str] = field(default_factory=lambda: set(ALL_SUBMODES))
 
-    breath_in: float = 4.0
-    breath_hold: float = 4.0
-    breath_out: float = 6.0
-    breath_rest: float = 2.0
-
     echo_decay: float = 0.84
     echo_alpha: float = 0.22
 
@@ -339,7 +355,9 @@ class TranceConfig:
     @staticmethod
     def for_profile(profile: str, svg_count: int, submodes: set[str], seed: int = 42, hard_strobe: bool = False) -> "TranceConfig":
         if profile not in PROFILES:
-            profile = "deep_trance"
+            raise ValueError(f"Unknown profile: {profile}")
+        if set(submodes) - ALL_SUBMODES:
+            raise ValueError("Unknown submode in profile configuration.")
 
         cfg = TranceConfig(profile=profile, submodes=set(submodes), seed=seed, hard_strobe=hard_strobe)
         safe_svg_count = max(1, svg_count)
@@ -348,9 +366,6 @@ class TranceConfig:
         values["geometry_layers"] = min(values["geometry_layers"], safe_svg_count)
         for key, value in values.items():
             setattr(cfg, key, value)
-
-        if not cfg.submodes:
-            cfg.submodes = set(ALL_SUBMODES)
 
         return cfg
 
@@ -406,11 +421,10 @@ class RenderJob:
     way_close_time: Optional[float] = None
     opening_enabled: bool = True
     closing_enabled: bool = True
-    breath: Tuple[float, float, float, float] = (4.0, 4.0, 6.0, 2.0)
     project_title: str = "LightCraft"
     intention: str = ""
     credit: str = ""
-    card_duration: float = 6.0
+    card_duration: float = CARD_DURATION_S
     interactive_breath: bool = False
     profile_json: Optional[Path] = None
 
@@ -439,7 +453,7 @@ def ensure_moviepy() -> None:
     if not HAS_MOVIEPY:
         log(f"[ERROR] MoviePy missing: {MOVIEPY_ERROR}")
         log("Install with:")
-        log('  pip install "moviepy>=1.0.3,<2"')
+        log('  pip install "moviepy==1.0.3"')
         raise SystemExit(1)
 
 
@@ -461,27 +475,6 @@ def interpolate_color(c1: Tuple[int, int, int], c2: Tuple[int, int, int], blend:
     )
 
 
-def breath_cycle(t: float, inhale: float, hold: float, exhale: float, rest: float) -> float:
-    total = inhale + hold + exhale + rest
-    if total <= 0:
-        return 0.0
-
-    x = t % total
-
-    if x < inhale:
-        return ease_in_out_sine(x / inhale)
-    x -= inhale
-
-    if x < hold:
-        return 1.0
-    x -= hold
-
-    if x < exhale:
-        return 1.0 - ease_in_out_sine(x / exhale)
-
-    return 0.0
-
-
 def section_energy(section: str) -> float:
     return {
         "INTRO": 0.45,
@@ -495,21 +488,20 @@ def section_energy(section: str) -> float:
 
 
 def parse_submodes(raw: Optional[str]) -> set[str]:
-    if raw is None or raw.strip() == "" or raw.strip().lower() == "all":
+    """Default all only when omitted; an explicit invalid selection never expands."""
+    if raw is None:
         return set(ALL_SUBMODES)
-
-    out: set[str] = set()
-    for item in raw.split(","):
-        key = item.strip().lower().replace("-", "_").replace(" ", "_")
-        if not key:
-            continue
-        if key in ("all", "*"):
-            return set(ALL_SUBMODES)
-        if key in SUBTRANCE_MODES:
-            out.add(key)
-        else:
-            log(f"[WARN] Unknown sub-trance mode ignored: {item}")
-    return out
+    keys = [item.strip().lower().replace("-", "_").replace(" ", "_")
+            for item in raw.split(",")]
+    if keys in (["all"], ["*"]):
+        return set(ALL_SUBMODES)
+    if keys == ["none"]:
+        return set()
+    invalid = [key or "(empty)" for key in keys if key not in ALL_SUBMODES]
+    if invalid:
+        raise ValueError(f"Invalid submode selection: {', '.join(invalid)}. "
+                         "Use 'all', 'none', or a comma-separated list of known modes.")
+    return set(keys)
 
 
 def zodiac_color(astro_phase: float, t: float, trance_mode: bool) -> Tuple[int, int, int]:
@@ -704,23 +696,19 @@ class BreathDirector:
     """Pure, seekable ceremony timeline. Structural counts never vary.
 
     Camera amplitude and background strength vary deterministically by stanza;
-    no stanza is duplicated, skipped, or stretched. Only the middle loops.
+    no stanza is duplicated, skipped, or stretched. The middle is unmetered.
     The final opening hold and prologue hold are both separate 4-beat phases.
     """
     def __init__(self, bpm: float, duration: float,
                  way_open_end_time: Optional[float] = None,
                  way_close_time: Optional[float] = None,
-                 middle: Tuple[float, float, float, float] = (4, 4, 6, 2),
                  opening: bool = True, closing: bool = True, seed: int = 42):
         if not math.isfinite(bpm) or bpm <= 0:
             raise ValueError("BPM must be a finite positive number.")
         if not math.isfinite(duration) or duration <= 0:
             raise ValueError("Audio/ceremony duration must be positive.")
-        if len(middle) != 4 or any(not math.isfinite(x) or x < 0 for x in middle) or sum(middle) <= 0:
-            raise ValueError("--breath needs four nonnegative seconds with a positive total.")
         self.bpm = bpm
         self.beat_seconds = 60.0 / bpm
-        self.middle = tuple(middle)
         self.opening_enabled, self.closing_enabled = opening, closing
         opening_duration = 10.0 + 68.0 * self.beat_seconds
         self.open_end = (opening_duration if way_open_end_time is None else way_open_end_time) if opening else 0.0
@@ -782,24 +770,7 @@ class BreathDirector:
                 previous = self.schedule[idx - 1][2] if idx else ""
                 return self._state(phase, (t - start) / (end - start), section, stanza,
                                    held_high=previous == "inhale")
-        if t >= self.open_end and t < self.close_start:
-            elapsed = (t - self.open_end) % sum(self.middle)
-            for phase, seconds in zip(("inhale", "hold", "exhale", "pause"), self.middle):
-                if seconds > 0 and elapsed < seconds:
-                    return self._state(phase, elapsed / seconds, "middle", 0,
-                                       held_high=phase == "hold")
-                elapsed -= seconds
         return BreathState("unmetered", 0.0, 1.0, 0.0, 0.0, "unmetered")
-
-
-def parse_breath(raw: str) -> Tuple[float, float, float, float]:
-    try:
-        values = tuple(float(x.strip()) for x in raw.split(","))
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError("Use seconds: 4,4,6,2") from exc
-    if len(values) != 4 or any(not math.isfinite(x) or x < 0 for x in values) or sum(values) <= 0:
-        raise argparse.ArgumentTypeError("Use four nonnegative seconds with a positive total.")
-    return values
 
 
 def confirm_hard_strobe(requested: bool) -> bool:
@@ -873,12 +844,11 @@ class SacredAnalyzer:
                 real_audio=True,
             )
 
-        if audio_path and audio_path.exists() and not HAS_LIBROSA:
-            log("[Audio] Audio file exists, but Librosa is missing. Using synthetic motion.")
-        elif audio_path:
-            log(f"[Audio] Audio not found: {audio_path}. Using synthetic motion.")
-        else:
-            log("[Audio] No audio supplied. Using synthetic motion.")
+        if audio_path:
+            if not audio_path.is_file():
+                raise FileNotFoundError(f"Audio not found: {audio_path}")
+            raise RuntimeError("Librosa is required for supplied audio; synthetic fallback refused.")
+        log("[Audio] No audio supplied. Using synthetic motion.")
 
         sr = 44100
         duration_s = float(duration_limit or MOCK_DURATION_S)
@@ -1114,7 +1084,7 @@ class SVGVisualGenerator:
         self.cfg = cfg
         self.fps = fps
         self.breath_director = breath_director or BreathDirector(
-            120, MOCK_DURATION_S, middle=(cfg.breath_in, cfg.breath_hold, cfg.breath_out, cfg.breath_rest))
+            120, MOCK_DURATION_S)
         scale = max(1.0, min(width, height) / 2.0)
         cx = (width - 1) / 2.0
         cy = (height - 1) / 2.0
@@ -1532,11 +1502,228 @@ class SVGVisualGenerator:
 # Renderer
 # --------------------------------------------------
 
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open('rb') as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def manifest_path(output: Path) -> Path:
+    return output.with_name(output.name + '.manifest.json')
+
+
+def checksum_path(output: Path) -> Path:
+    return output.with_name(output.name + '.sha256')
+
+
+class ProtocolEnforcement:
+    """Engine-level invariants only; not a claim of full external protocol compliance."""
+    @staticmethod
+    def validate_job(job: RenderJob, paths: Sequence[Path]) -> None:
+        if job.fps <= 0 or job.width <= 0 or job.height <= 0:
+            raise ValueError('FPS and dimensions must be positive.')
+        if job.width % 2 or job.height % 2:
+            raise ValueError('Dimensions must be even for the configured video encoding.')
+        if job.profile not in PROFILES or set(job.submodes) - ALL_SUBMODES:
+            raise ValueError('Unknown profile or submode.')
+        for label, value in (('duration-limit', job.duration_limit), ('bpm', job.bpm)):
+            if value is not None and (not math.isfinite(value) or value <= 0):
+                raise ValueError(f'{label} must be finite and positive.')
+        if not math.isfinite(job.card_duration) or job.card_duration < 0:
+            raise ValueError('Card duration must be finite and nonnegative.')
+        if (job.opening_enabled or job.closing_enabled) and job.card_duration != CARD_DURATION_S:
+            raise ValueError('Ceremonial renders require seven-second title and end cards; disable both ceremonies for technical card overrides.')
+        for enabled, marker, name in ((job.opening_enabled, job.way_open_end_time, 'opening'),
+                                       (job.closing_enabled, job.way_close_time, 'closing')):
+            if marker is not None and (not enabled or not math.isfinite(marker) or marker < 0):
+                raise ValueError(f'Invalid {name} marker or marker combined with disabled ceremony.')
+        if job.force_cpu_encode and job.force_gpu_encode:
+            raise ValueError('CPU and GPU forcing options conflict.')
+        if not paths or any(not p.is_file() for p in paths):
+            raise ValueError('At least one validated SVG asset is required.')
+        inputs = [Path(__file__), *paths]
+        if job.audio_path is not None:
+            inputs.append(job.audio_path)
+        if job.profile_json is not None:
+            inputs.append(job.profile_json)
+        for p in inputs:
+            if not p.is_file():
+                raise FileNotFoundError(f'Required input does not exist: {p}')
+        destinations = (job.output_path, manifest_path(job.output_path), checksum_path(job.output_path))
+        for dest in destinations:
+            if '\n' in dest.name or '\r' in dest.name or '\\' in dest.name:
+                raise ValueError('Output filename cannot contain newline or backslash characters.')
+            if any(dest.resolve() == p.resolve() or (dest.exists() and dest.samefile(p)) for p in inputs):
+                raise ValueError('Output or sidecar would overwrite an input.')
+
+    @staticmethod
+    def snapshot_inputs(job: RenderJob, paths: Sequence[Path]) -> list[dict]:
+        def item(role, p):
+            p = p.resolve()
+            return {'role': role, 'path': str(p), 'sha256': sha256_file(p)}
+        records = [item('engine', Path(__file__))]
+        if job.audio_path is not None:
+            records.append(item('audio', job.audio_path))
+        records.extend(item('geometry', p) for p in paths)
+        if job.profile_json is not None:
+            records.append(item('profile_overrides', job.profile_json))
+        return records
+
+    @staticmethod
+    def assert_inputs_unchanged(records: list[dict]) -> None:
+        for record in records:
+            p = Path(record['path'])
+            if not p.is_file() or sha256_file(p) != record['sha256']:
+                raise RuntimeError(f'Input changed during production: {p}')
+
+    @staticmethod
+    def validate_timeline(job: RenderJob, director: BreathDirector, audio_duration: float) -> dict:
+        def require(condition, message):
+            if not condition:
+                raise ValueError(f'Protocol timeline: {message}')
+        def same(a, b):
+            return math.isclose(a, b, rel_tol=0, abs_tol=1e-7)
+        expected = []
+        if job.opening_enabled:
+            cursor = director.open_start
+            sequence = [('prologue_exhale', 10., 0), ('hold', 4 * director.beat_seconds, 0)]
+            sequence += [(phase, 4 * director.beat_seconds, n) for n in range(1, 5)
+                         for phase in ('inhale', 'hold', 'exhale', 'hold')]
+            for phase, duration, stanza in sequence:
+                expected.append((cursor, cursor + duration, phase, 'opening', stanza))
+                cursor += duration
+            require(same(cursor, director.open_end), 'incorrect opening end.')
+            require(same(director.open_end, job.way_open_end_time if job.way_open_end_time is not None else 10 + 68 * director.beat_seconds), 'opening anchor mismatch.')
+        if job.closing_enabled:
+            require(director.close_start >= director.open_end, 'opening and closing overlap.')
+            require(same(director.close_start, job.way_close_time if job.way_close_time is not None else max(director.open_end, audio_duration - 16)), 'closing anchor mismatch.')
+            cursor = director.close_start
+            for phase, duration in zip(('inhale', 'hold', 'exhale', 'pause'), (4., 4., 6., 2.)):
+                expected.append((cursor, cursor + duration, phase, 'closing', 0))
+                cursor += duration
+        require(len(director.schedule) == len(expected), 'unexpected phase count.')
+        for actual, target in zip(director.schedule, expected):
+            require(same(actual[0], target[0]) and same(actual[1], target[1]) and actual[2:] == target[2:], 'phase timing or structure changed.')
+        require(same(director.duration, max(audio_duration, director.open_end, director.close_start + 16 if job.closing_enabled else 0)), 'ceremony truncated or duration changed.')
+        require(all(phase[3] != 'middle' for phase in director.schedule), 'middle cycle is prohibited.')
+        if director.close_start > director.open_end and director.duration > director.open_end:
+            middle = (director.open_end + min(director.close_start, director.duration)) / 2
+            require(director.at(middle).phase == 'unmetered', 'middle not unmetered.')
+        return {'status': 'pass', 'opening_enabled': job.opening_enabled,
+                'closing_enabled': job.closing_enabled, 'middle': 'unmetered',
+                'card_seconds_each': job.card_duration,
+                'scope': 'engine schedule and configuration; not rendered breath-motion measurement'}
+
+    @staticmethod
+    def verify_media(path: Path, job: RenderJob, expected_duration: float, expected_audio: bool) -> dict:
+        probe = shutil.which('ffprobe')
+        ffmpeg = find_ffmpeg()
+        if not probe or not ffmpeg:
+            raise RuntimeError('FFprobe and FFmpeg required.')
+        result = subprocess.run([probe, '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path)],
+                                capture_output=True, text=True, check=True)
+        info = json.loads(result.stdout)
+        video = [s for s in info['streams'] if s['codec_type'] == 'video']
+        audio = [s for s in info['streams'] if s['codec_type'] == 'audio']
+        if len(video) != 1 or len(audio) != int(expected_audio):
+            raise RuntimeError('Encoded stream count differs from render plan.')
+        v = video[0]
+        if (v['width'], v['height']) != (job.width, job.height) or Fraction(v['avg_frame_rate']) != job.fps:
+            raise RuntimeError('Encoded dimensions or frame rate differ from render plan.')
+        actual = float(info['format']['duration'])
+        video_duration = float(v.get('duration', actual))
+        tolerance = max(2 / job.fps, 0.05)
+        if not all(math.isfinite(x) and abs(x - expected_duration) <= tolerance for x in (actual, video_duration)):
+            raise RuntimeError(f'Encoded duration differs from plan: {actual}s vs {expected_duration}s.')
+        if audio:
+            audio_duration = float(audio[0].get('duration', actual))
+            if not math.isfinite(audio_duration) or abs(audio_duration - expected_duration) > max(tolerance, .12):
+                raise RuntimeError('Encoded audio duration differs from the planned timeline.')
+        # Full decode without displaying any frames; this is a media integrity check.
+        subprocess.run([ffmpeg, '-nostdin', '-v', 'error', '-xerror', '-i', str(path), '-map', '0:v:0', '-map', '0:a?', '-f', 'null', '-'],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        return {'status': 'pass', 'full_decode': 'pass', 'width': v['width'], 'height': v['height'],
+                'fps': str(v['avg_frame_rate']), 'duration_s': actual, 'expected_duration_s': expected_duration,
+                'video_codec': v['codec_name'], 'audio_present': bool(audio),
+                'audio_codec': audio[0]['codec_name'] if audio else None,
+                'scope': 'stream properties and decoding; not audiovisual sync or photosensitivity certification'}
+
+
+def build_production_manifest(renderer, output: Path, media: dict, codec: str) -> dict:
+    job = renderer.job
+    d = renderer.breath_director
+    config = asdict(job)
+    for k, value in config.items():
+        if isinstance(value, Path):
+            config[k] = str(value)
+        elif isinstance(value, set):
+            config[k] = sorted(value)
+    visual = asdict(renderer.cfg)
+    visual['submodes'] = sorted(visual['submodes'])
+    versions = {}
+    for package in ('numpy', 'Pillow', 'CairoSVG', 'moviepy', 'librosa', 'soundfile', 'openai-whisper', 'torch'):
+        try:
+            versions[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            versions[package] = None
+    return {'schema_version': MANIFEST_SCHEMA_VERSION, 'production_id': str(uuid.uuid4()),
+            'created_utc': datetime.now(timezone.utc).isoformat(), 'engine_version': APP_VERSION,
+            'engine_status': APP_STATUS, 'engine_ruleset': ENGINE_RULESET,
+            'external_protocol_version': None, 'external_protocol_review': 'not_verified',
+            'steward_authorization': 'not_recorded', 'title': job.project_title,
+            'statement_of_intent': job.intention, 'credit': job.credit,
+            'inputs': renderer.input_snapshot, 'configuration': config, 'visual_configuration': visual,
+            'requested_submodes': sorted(job.submodes), 'configured_submodes': sorted(renderer.cfg.submodes),
+            'suppressed_submodes': renderer.suppressed_submodes,
+            'timeline': {'units': 'source_audio_seconds', 'bpm': d.bpm,
+                         'bpm_origin': 'override' if job.bpm is not None else ('detected' if renderer.analyzer.tempo_detected else 'fallback'),
+                         'source_duration_s': renderer.audio_state.duration_s, 'synthetic_source': not renderer.audio_state.real_audio,
+                         'opening_start_s': d.open_start if job.opening_enabled else None,
+                         'opening_end_s': d.open_end if job.opening_enabled else None,
+                         'middle': 'unmetered', 'closing_start_s': d.close_start if job.closing_enabled else None,
+                         'content_duration_s': d.duration, 'card_duration_s_each': job.card_duration,
+                         'video_duration_s_planned': d.duration + 2 * job.card_duration,
+                         'phases': [{'start_s': a, 'end_s': b, 'phase': p, 'section': sec, 'stanza': n} for a,b,p,sec,n in d.schedule]},
+            'validation': {'engine_timeline': renderer.timeline_checks, 'encoded_media': media,
+                           'photosensitivity': {'status': 'not_assessed', 'safety_mode_enabled': job.safety_limit,
+                                                'hard_strobe_requested': job.hard_strobe, 'external_review_required_before_sharing': True},
+                           'release_status': 'technical_checks_passed_external_review_pending'},
+            'environment': {'python': sys.version.split()[0], 'packages': versions, 'encoder': codec},
+            'output': {'filename': output.name, 'size_bytes': output.stat().st_size, 'sha256': sha256_file(output)},
+            'integrity_scope': 'unsigned SHA-256 digests detect changes relative to trusted checksums; no authenticity or safety guarantee'}
+
+
+def verify_production(output: Path) -> dict:
+    manifest_file = manifest_path(output)
+    sums_file = checksum_path(output)
+    manifest = json.loads(manifest_file.read_text(encoding='utf-8'))
+    if manifest.get('schema_version') != MANIFEST_SCHEMA_VERSION:
+        raise ValueError('Unknown production manifest schema.')
+    expected = {output.name: sha256_file(output), manifest_file.name: sha256_file(manifest_file)}
+    lines = sums_file.read_text(encoding='utf-8').splitlines()
+    if len(lines) != 2 or set(lines) != {f'{digest}  {name}' for name, digest in expected.items()}:
+        raise ValueError('SHA-256 checksum mismatch: video or manifest altered or checksum missing.')
+    record = manifest['output']
+    if record['filename'] != output.name or record['sha256'] != expected[output.name] or record['size_bytes'] != output.stat().st_size:
+        raise ValueError('Manifest does not match the video.')
+    return manifest
+
+
+def command_verify(args: argparse.Namespace) -> None:
+    manifest = verify_production(expand_path(args.output))
+    log('[Verify] Video and manifest SHA-256 integrity: PASS against local checksums.')
+    log(f"[Verify] Production ID: {manifest['production_id']}")
+    log('[Verify] This does not authenticate the producer or certify visual safety.')
+
+
 class LightCraftRenderer:
     def __init__(self, paths: Sequence[Path], job: RenderJob):
         self.paths = list(paths)
         self.job = job
         self._validate_job()
+        self.input_snapshot = ProtocolEnforcement.snapshot_inputs(job, self.paths)
         if job.hard_strobe and not job.hard_strobe_confirmed:
             job.hard_strobe_confirmed = confirm_hard_strobe(True)
 
@@ -1548,7 +1735,11 @@ class LightCraftRenderer:
             hard_strobe=job.hard_strobe,
         )
         cfg.safety_limit = job.safety_limit
-        cfg.breath_in, cfg.breath_hold, cfg.breath_out, cfg.breath_rest = job.breath
+        self.suppressed_submodes = {}
+        if "echo" in cfg.submodes and job.safety_limit:
+            cfg.submodes.remove("echo")
+            self.suppressed_submodes["echo"] = "recursive echo disabled in safety mode for seek-independent targets"
+            log("[Safety] Recursive echo requested but disabled in safety mode; recorded in manifest.")
         if job.profile_json:
             with job.profile_json.open(encoding="utf-8") as handle:
                 overrides = json.load(handle)
@@ -1588,8 +1779,9 @@ class LightCraftRenderer:
         self.breath_director = BreathDirector(
             job.bpm if job.bpm is not None else self.analyzer.bpm,
             self.audio_state.duration_s, job.way_open_end_time, job.way_close_time,
-            job.breath, job.opening_enabled, job.closing_enabled, job.seed)
+            opening=job.opening_enabled, closing=job.closing_enabled, seed=job.seed)
         self.content_duration = self.breath_director.duration
+        self.timeline_checks = ProtocolEnforcement.validate_timeline(job, self.breath_director, self.audio_state.duration_s)
         if self.content_duration > self.audio_state.duration_s + 0.001:
             log(f"[Breath] Adding {self.content_duration - self.audio_state.duration_s:.3f}s of silent visuals "
                 "to finish the full ceremony; no stanza or closing is clipped.")
@@ -1601,18 +1793,7 @@ class LightCraftRenderer:
         self._card_cache: Dict[bool, np.ndarray] = {}
 
     def _validate_job(self) -> None:
-        job = self.job
-        if job.fps <= 0 or job.width <= 0 or job.height <= 0:
-            raise ValueError("FPS and image dimensions must be positive.")
-        for label, value in (("duration-limit", job.duration_limit), ("bpm", job.bpm)):
-            if value is not None and (not math.isfinite(value) or value <= 0):
-                raise ValueError(f"{label} must be finite and positive.")
-        if not math.isfinite(job.card_duration) or job.card_duration < 0:
-            raise ValueError("card-duration must be finite and nonnegative.")
-        if not job.opening_enabled and job.way_open_end_time is not None:
-            raise ValueError("An opening marker cannot be combined with --no-opening.")
-        if not job.closing_enabled and job.way_close_time is not None:
-            raise ValueError("A closing marker cannot be combined with --no-closing.")
+        ProtocolEnforcement.validate_job(self.job, self.paths)
 
     def _raw_frame(self, t: float) -> np.ndarray:
         params = self.analyzer.params_at(t, self.job.fps)
@@ -1748,99 +1929,85 @@ class LightCraftRenderer:
 
     def render_video(self) -> None:
         ensure_moviepy()
+        ProtocolEnforcement.validate_job(self.job, self.paths)
+        ProtocolEnforcement.validate_timeline(self.job, self.breath_director, self.audio_state.duration_s)
+        ProtocolEnforcement.assert_inputs_unchanged(self.input_snapshot)
+        if not find_ffmpeg() or not shutil.which("ffprobe"):
+            raise RuntimeError("System ffmpeg and ffprobe are required for encoded-media verification.")
         log(SEIZURE_WARNING)
-        log(f"[Safety] {'ON: all non-strobe visual targets limited to 2 Hz' if self.job.safety_limit else 'OFF: unrestricted effects'}")
+        log(f"[Safety] {'ON: limited visual targets' if self.job.safety_limit else 'OFF: unrestricted effects'}; external review not performed.")
+        log(f"[Render] Requested submodes: {', '.join(sorted(self.job.submodes)) or 'none'}")
+        log(f"[Render] Configured submodes after safety policy: {', '.join(sorted(self.cfg.submodes)) or 'none'}")
         self.generator.prev_frame = None
         self._safe_cache.clear()
-        self.job.output_path.parent.mkdir(parents=True, exist_ok=True)
-
-        log(f"[Render] Output: {self.job.output_path}")
-        log(f"[Render] Size: {self.job.width}x{self.job.height} @ {self.job.fps} fps")
-        log(f"[Render] Profile: {self.job.profile}")
-        log(f"[Render] Trance mode: {self.job.trance_mode}")
-        log(f"[Render] Submodes: {', '.join(sorted(self.job.submodes)) if self.job.submodes else 'none'}")
-
-        video = VideoClip(self._video_frame, duration=self.content_duration + 2 * self.job.card_duration)
-        # MoviePy probes t=0 in its constructor; don't let that become echo history.
-        self.generator.prev_frame = None
-        self._safe_cache.clear()
-
-        attach_audio = False
-        audio_clip = None
-
-        if self.job.keep_audio and self.audio_state.real_audio and self.audio_state.source_path:
+        output = self.job.output_path
+        output.parent.mkdir(parents=True, exist_ok=True)
+        total_duration = self.content_duration + 2 * self.job.card_duration
+        video = None
+        source_audio = None
+        actual_codec = None
+        attach_audio = bool(self.job.keep_audio and self.audio_state.real_audio)
+        with tempfile.TemporaryDirectory(prefix=".lightcraft-", dir=output.parent) as stage:
+            staged_video = Path(stage) / output.name
             try:
-                audio_clip = AudioFileClip(str(self.audio_state.source_path))
-                if self.job.duration_limit and self.job.duration_limit > 0:
-                    audio_clip = audio_clip.subclip(0, min(float(self.job.duration_limit), float(audio_clip.duration)))
-                audio_clip = audio_clip.subclip(0, min(self.audio_state.duration_s, float(audio_clip.duration)))
-                # Offset source audio by the title card; bookends and extension stay silent.
-                audio_clip = audio_clip.set_start(self.job.card_duration)
-                video = video.set_audio(CompositeAudioClip([audio_clip]).set_duration(video.duration))
-                attach_audio = True
-            except Exception as exc:
-                log(f"[Audio] Could not attach audio: {exc}")
-
-        codec, ffmpeg_params, encoder_label = choose_encoder(
-            prefer_hevc=self.job.prefer_hevc,
-            force_cpu=self.job.force_cpu_encode,
-            force_gpu=self.job.force_gpu_encode,
-            min_vram_mb=self.job.min_vram_mb,
-        )
-
-        bitrate = "12000k" if max(self.job.width, self.job.height) < 3000 else "24000k"
-
-        log(f"[Encoder] Selected: {encoder_label}")
-        log(f"[Encoder] Codec: {codec}")
-
-        kwargs: Dict[str, Any] = {
-            "fps": self.job.fps,
-            "codec": codec,
-            "bitrate": bitrate,
-            "preset": "medium",
-            "threads": 4,
-            "ffmpeg_params": ffmpeg_params,
-            "logger": "bar",
-        }
-
-        if codec != "libx264":
-            kwargs.pop("bitrate", None)  # NVENC uses CQ; do not compete with a fixed bitrate.
-            kwargs.pop("preset", None)   # NVENC p5 is already in ffmpeg_params.
-
-        if attach_audio:
-            kwargs["audio_codec"] = "aac"
-        else:
-            kwargs["audio"] = False
-
-        try:
-            video.write_videofile(str(self.job.output_path), **kwargs)
-        except Exception as exc:
-            # If a chosen GPU encoder fails at runtime, fall back to CPU automatically.
-            if codec != "libx264":
-                log(f"[Encoder] GPU/NVENC encode failed: {exc}")
-                log("[Encoder] Falling back to CPU libx264...")
-                fallback_kwargs = dict(kwargs)
-                fallback_kwargs["codec"] = "libx264"
-                fallback_kwargs["bitrate"] = bitrate
-                fallback_kwargs["preset"] = "medium"
+                video = VideoClip(self._video_frame, duration=total_duration)
                 self.generator.prev_frame = None
                 self._safe_cache.clear()
-                fallback_kwargs["ffmpeg_params"] = ["-pix_fmt", "yuv420p"]
-                video.write_videofile(str(self.job.output_path), **fallback_kwargs)
-            else:
-                raise
-        finally:
-            try:
-                video.close()
-            except Exception:
-                pass
-            if audio_clip is not None:
+                if attach_audio:
+                    source_audio = AudioFileClip(str(self.audio_state.source_path))
+                    audio_clip = source_audio.subclip(0, min(self.audio_state.duration_s, float(source_audio.duration)))
+                    audio_clip = audio_clip.set_start(self.job.card_duration)
+                    video = video.set_audio(CompositeAudioClip([audio_clip]).set_duration(total_duration))
+                codec, ffmpeg_params, encoder_label = choose_encoder(
+                    prefer_hevc=self.job.prefer_hevc, force_cpu=self.job.force_cpu_encode,
+                    force_gpu=self.job.force_gpu_encode, min_vram_mb=self.job.min_vram_mb)
+                bitrate = "12000k" if max(self.job.width, self.job.height) < 3000 else "24000k"
+                log(f"[Encoder] Selected: {encoder_label}")
+                kwargs = {"fps": self.job.fps, "codec": codec, "bitrate": bitrate,
+                          "preset": "medium", "threads": 4, "ffmpeg_params": ffmpeg_params, "logger": "bar"}
+                if codec != "libx264":
+                    kwargs.pop("bitrate", None)
+                    kwargs.pop("preset", None)
+                if attach_audio:
+                    kwargs["audio_codec"] = "aac"
+                    kwargs["temp_audiofile"] = str(Path(stage) / "audio-temp.m4a")
+                else:
+                    kwargs["audio"] = False
                 try:
-                    audio_clip.close()
-                except Exception:
-                    pass
-
-        log("[Done] Render complete.")
+                    video.write_videofile(str(staged_video), **kwargs)
+                    actual_codec = codec
+                except Exception as exc:
+                    if codec == "libx264":
+                        raise
+                    log(f"[Encoder] GPU encode failed: {exc}; falling back to CPU libx264.")
+                    self.generator.prev_frame = None
+                    self._safe_cache.clear()
+                    kwargs.update(codec="libx264", bitrate=bitrate, preset="medium", ffmpeg_params=["-pix_fmt", "yuv420p"])
+                    video.write_videofile(str(staged_video), **kwargs)
+                    actual_codec = "libx264"
+            finally:
+                if video is not None:
+                    video.close()
+                if source_audio is not None:
+                    source_audio.close()
+            log("[Verify] Checking encoded media (not flash/pattern safety)...")
+            media = ProtocolEnforcement.verify_media(staged_video, self.job, total_duration, attach_audio)
+            ProtocolEnforcement.assert_inputs_unchanged(self.input_snapshot)
+            manifest = build_production_manifest(self, staged_video, media, actual_codec)
+            staged_manifest = manifest_path(staged_video)
+            staged_manifest.write_text(json.dumps(manifest, indent=2, ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
+            staged_checksums = checksum_path(staged_video)
+            staged_checksums.write_text(f"{manifest['output']['sha256']}  {output.name}\n{sha256_file(staged_manifest)}  {manifest_path(output).name}\n", encoding="utf-8")
+            # Each rename is atomic; the three-file set is not a transaction.
+            # Verification detects mismatched or incomplete sets after interruption.
+            os.replace(staged_video, output)
+            os.replace(staged_manifest, manifest_path(output))
+            os.replace(staged_checksums, checksum_path(output))
+        verify_production(output)
+        log(f"[Done] Technical verification passed: {output}")
+        log(f"[Manifest] {manifest_path(output)}")
+        log(f"[SHA-256] {checksum_path(output)}")
+        log("[Safety] External flash/pattern assessment NOT PERFORMED. Review encoded output before sharing.")
 
 
 # --------------------------------------------------
@@ -1902,7 +2069,6 @@ def build_job_from_args(args: argparse.Namespace, preview: bool = False) -> Tupl
         way_close_time=args.way_close_time,
         opening_enabled=not args.no_opening,
         closing_enabled=not args.no_closing,
-        breath=args.breath,
         project_title=args.title,
         intention=args.intention,
         credit=args.credit,
@@ -1934,6 +2100,7 @@ def command_diagnose(args: argparse.Namespace) -> None:
     log(f"  Whisper:             {'OK' if HAS_WHISPER else 'MISSING / optional'}")
     log(f"  Torch:               {'OK' if HAS_TORCH else 'MISSING / optional'}")
     log(f"  FFmpeg:              {find_ffmpeg() or 'MISSING'}")
+    log(f"  FFprobe:             {shutil.which('ffprobe') or 'MISSING'}")
     log("")
     log("[GPU / Encoder]")
     report = nvidia_gpu_report()
@@ -2027,8 +2194,8 @@ def command_interactive(args: argparse.Namespace) -> None:
     title = ask("Project title", "LightCraft")
     intention = ask("Subtitle / intention (optional)", "")
     credit = ask("Credit line (optional)", "")
-    card_duration = float(ask("Title and end card duration, seconds each (0 disables)", "6"))
-    breath = parse_breath(ask("Middle breath in,hold,out,pause (REAL seconds)", "4,4,6,2"))
+    card_duration = CARD_DURATION_S
+    log("Title and end cards: 7 seconds each. Middle: unmetered.")
     opening_enabled = ask("Include complete Opening The Way? Y/n", "Y").lower() not in ("n", "no")
     closing_enabled = ask("Include once-only closing? Y/n", "Y").lower() not in ("n", "no")
     safety = ask("Safety mode (all other visual targets below 3 Hz)? Y/n", "Y").lower() not in ("n", "no")
@@ -2053,8 +2220,12 @@ def command_interactive(args: argparse.Namespace) -> None:
     trance_raw = ask("Trance mode? Y/n", "Y").lower()
     trance_mode = trance_raw not in ("n", "no", "0", "false")
 
-    sub_raw = ask("Submodes comma list, or 'all'", "all")
-    submodes = parse_submodes(sub_raw)
+    while True:
+        try:
+            submodes = parse_submodes(ask("Submodes comma list, 'all', or 'none'", "all"))
+            break
+        except ValueError as exc:
+            log(f"[Input] {exc}")
 
     strobe_raw = ask("Hard strobe mode? y/N", "N").lower()
     hard_strobe = strobe_raw in ("y", "yes", "1", "true")
@@ -2103,7 +2274,6 @@ def command_interactive(args: argparse.Namespace) -> None:
         intention=intention,
         credit=credit,
         card_duration=card_duration,
-        breath=breath,
         opening_enabled=opening_enabled,
         closing_enabled=closing_enabled,
         interactive_breath=True,
@@ -2123,12 +2293,10 @@ def add_shared_render_args(parser: argparse.ArgumentParser) -> None:
                         help="Source seconds when the once-only 16-second closing STARTS.")
     parser.add_argument("--no-opening", action="store_true", help="Omit Opening; useful for short tests.")
     parser.add_argument("--no-closing", action="store_true", help="Omit the fixed closing cycle.")
-    parser.add_argument("--breath", type=parse_breath, default=(4., 4., 6., 2.),
-                        help="Middle breathing REAL seconds: in,hold,out,pause (default 4,4,6,2).")
     parser.add_argument("--title", default="LightCraft", help="Project title on both cards.")
     parser.add_argument("--intention", "--subtitle", default="", help="Optional title subtitle / intention.")
     parser.add_argument("--credit", default="", help="Optional credit line on both cards.")
-    parser.add_argument("--card-duration", type=float, default=6., help="Seconds per bookend (0 disables).")
+    parser.add_argument("--card-duration", type=float, default=CARD_DURATION_S, help="7 seconds per bookend; overrides only with --no-opening --no-closing.")
     parser.add_argument("--profile-json", help="Optional JSON visual profile overrides (no safety overrides).")
     parser.add_argument("--audio", help="Audio file path. Omit for synthetic visual motion.")
     parser.add_argument("--output", help="Output file path.")
@@ -2136,7 +2304,7 @@ def add_shared_render_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--resolution", choices=sorted(RESOLUTIONS.keys()), default="hd", help="Render resolution.")
     parser.add_argument("--fps", type=int, default=RENDER_FPS, help="Frames per second.")
     parser.add_argument("--profile", choices=PROFILES, default="deep_trance", help="Visual/trance profile.")
-    parser.add_argument("--submodes", default="all", help="Comma list of submodes, or 'all'.")
+    parser.add_argument("--submodes", default="all", help="Comma list of submodes, or 'all' / 'none'. Unknown names are errors.")
     parser.add_argument("--no-trance", action="store_true", help="Disable trance/ascension behaviors.")
     parser.add_argument("--hard-strobe", action="store_true", help="Request hazardous black-frame strobe; requires a live terminal confirmation.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for deterministic fields.")
@@ -2176,11 +2344,15 @@ def build_parser() -> argparse.ArgumentParser:
     add_shared_render_args(p_render)
     p_render.set_defaults(func=command_render)
 
+    p_verify = sub.add_parser("verify", help="Verify video and manifest SHA-256 integrity (not safety).")
+    p_verify.add_argument("--output", required=True, help="Existing MP4 with adjacent manifest and checksum files.")
+    p_verify.set_defaults(func=command_verify)
+
     p_interactive = sub.add_parser("interactive", help="Guided terminal prompts.")
     p_interactive.add_argument("--geometry-dir", default=str(GEOMETRY_DIR))
     p_interactive.set_defaults(func=command_interactive)
 
-    for command_parser in (p_diag, p_list, p_preview, p_render, p_interactive):
+    for command_parser in (p_diag, p_list, p_preview, p_render, p_verify, p_interactive):
         command_parser.add_argument("--debug", action="store_true", default=argparse.SUPPRESS,
                                     help="Re-raise errors with full traceback.")
     return parser
