@@ -1,0 +1,7 @@
+moviepy==1.0.3
+cairosvg
+librosa
+numpy
+Pillow
+torch
+openai-whisper

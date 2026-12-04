@@ -1,0 +1,48 @@
+LightCraft Engine v🜍🜔☿2.2 — Integrity & Protocol Enforcement
+Status: release candidate
+
+Keep LightCraft_Engine.py as the canonical name. This candidate is separate
+from the uploaded 2.1 source, which has not been overwritten.
+
+Changes
+- Internal and header version labels now agree with the 2.2 release.
+- Opening and closing phase counts and durations are retained; the entire
+  middle is unmetered. The former --breath argument is removed.
+- Each bookend is seven seconds. Nonstandard bookends require both opening
+  and closing to be disabled (technical tests).
+- Invalid or mixed-invalid submode lists now fail, and none remains empty.
+- Safety mode remains optional. Recursive echo is explicitly suppressed and
+  recorded when safety is on. Existing hazardous strobe path is unchanged.
+- Missing explicit audio inputs fail instead of becoming synthetic motion.
+- Engine-level preflight and timeline validation, input hashes, post-encode
+  stream checks and full decode, staged publication and production manifest.
+- verify command checks the output and manifest against SHA-256 checksums.
+
+Local verification (from activated LightCraft virtual environment):
+  python -m pip show moviepy
+  python LightCraft_Engine.py --version
+  python LightCraft_Engine.py diagnose
+  python -m unittest -v test_lightcraft_integrity
+  python LightCraft_Engine.py render --audio /path/to/song.wav --profile soft --output /path/to/render.mp4
+  python LightCraft_Engine.py verify --output /path/to/render.mp4
+
+MoviePy is pinned to 1.0.3 in setup guidance. FFmpeg and FFprobe are required
+for production rendering. Preserve a working environment before upgrading.
+
+Output sidecars:
+  render.mp4.manifest.json — configuration, timeline, input and output hashes,
+    technical checks, software versions, and pending external review status.
+  render.mp4.sha256 — checksums for both the video and manifest.
+
+Limitations:
+  Seven regression tests passed, including a staged static-video test with a
+  substitute for MoviePy. Actual MoviePy 1.0.3 end-to-end encoding, audio sync,
+  and GPU rendering have not been verified in this environment (2.2.1 is
+  installed). No flash/pattern safety assessment was performed. The built-in
+  rule set is not a formal external protocol compliance certification. Keep
+  manifests private if local input paths or intentions are sensitive.
+  Hashes do not establish authenticity if an attacker can replace the files
+  and checksums together. External SVG dependencies are not separately hashed.
+  The three published files are not an atomic transaction; verification will
+  detect incomplete or inconsistent sets. Independent external assessment of
+  the exact encoded video is recommended before distribution.

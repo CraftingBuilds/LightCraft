@@ -1,0 +1,45 @@
+`LightCraft_Engine_v🜍🜔☿1.0.py` has unusually thoughtful engineering for a creative audio-visual synthesizer: the deterministic, seek-safe `BreathDirector` timeline, bounded LRU layer cache, automatic NVENC-to-`libx264` fallback, and candid medical/seizure disclaimers all show real care. Below is a full math, science, and code audit focused on tightening the formulas so the visuals and audio analysis match your intent.
+
+### 1. Math & Formula Audit
+
+| Component | Current Formula / Behavior | Issue Found | Recommended Fix |
+| --- | --- | --- | --- |
+| **Glow / Bloom Composite** (`make_frame`) | `sharp_np[..., :3] += blur_np[..., :3] * brightness_factor`, then `out = bg * (1 - alpha) + sharp_np[..., :3] * alpha` | `alpha` comes from unblurred `sharp_np[..., 3:4]`, which is `0` outside the geometry—erasing the outer glow halo | Composite `sharp_np` onto `bg` first, then add `blur_np[..., :3] * (blur_np[..., 3:4] / 255.0) * factor` |
+| **Polar Grid** (`SVGVisualGenerator.__init__`) | `xx` and `yy` both span `[-1, 1]` over `width` and `height` | On 16:9 or 9:16 frames, `self.r` is an ellipse in pixel space, misaligning with circular `ImageDraw` rings and orbits | Normalize by `min(width, height)` (or `max`) so `xx = (px - cx) / scale`, `yy = (py - cy) / scale` |
+| **Voronoi Scrolling** (`make_frame`) | `np.roll(self.voronoi_seed, (vy, vx), axis=(0, 1))` | `_make_voronoi_seed` uses non-periodic Euclidean distance, so `np.roll` wraps opposite edges into visible seams | Use toroidal distance `dx = np.minimum(abs_dx, 1.0 - abs_dx)` (same for `dy`) when building the seed |
+| **Chromatic Shift** (`apply_chromatic_shift`) | `np.roll` R along `axis=1` and B along `axis=0` | Creates a diagonal shear with edge wraparound rather than optical chromatic aberration | Scale R and B radially from `(cx, cy)` by `1 ± δ`, or clamp-pad instead of `np.roll` |
+| **Echo Filter** (`make_frame`) | `cur * (1 - alpha) + prev * alpha * decay` | Weights sum to `1 - alpha * (1 - decay) < 1`, attenuating steady-state brightness by ~5–6% | Use `cur * (1 - alpha * decay) + prev * alpha * decay` so steady-state gain is `1.0` |
+| **Tunnel Blend** (`make_frame`) | `out * (1 - w) + 255 * w * 0.30` | Blends toward gray `76.5`; any center pixel brighter than `76.5` is darkened rather than lit | Use screen or additive bloom: `out + (255 - out) * w * 0.30` |
+
+**Verified Timeline & Easing Math:**
+
+* **`ease_in_out_sine(x)`**: $(1 - \cos(\pi x))/2$ on $[0, 1]$ has $f(0)=0$, $f(1)=1$, and $f'(0)=f'(1)=0$ ($C^1$-smooth).
+* **`BreathDirector` beat count**: $10\text{ s}$ prologue + $4$ beats hold + $4\text{ stanzas} \times 4\text{ phases} \times 4\text{ beats} = 10 + 68 \cdot (60/\text{BPM})\text{ s}$. Every `held_high` transition (`prologue_exhale` $\to$ `hold` = `0.0`, `inhale` $\to$ `hold` = `1.0`, `exhale` $\to$ `hold` = `0.0`, and middle `hold` = `1.0` / `pause` = `0.0`) checks out cleanly.
+
+---
+
+### 2. Science & DSP Review
+
+* **Photosensitive Epilepsy & Safety Limiter (`SAFE_TARGET_HZ = 2.0`)**: Sampling keyframes at $2\text{ Hz}$ with sinusoidal cross-fades limits full-frame luminance cycles to at most $1\text{ Hz}$, well below the [WCAG 2.3.1](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold) threshold of 3 flashes per second. Your disclaimer that this is not a compliance guarantee is scientifically accurate—[WCAG Technique G15](https://www.w3.org/WAI/WCAG22/Techniques/general/G15) also depends on relative luminance delta ($\ge 10\%$), red saturation, and screen area ($\ge 25\%$ of a $10^\circ$ visual field). Note that `2 Hz` sampling without low-pass filtering aliases faster rotations and `spectral` oscillations into $[0, 1]\text{ Hz}$ cross-fades, and `hard_strobe` at 30 fps (`fps / 8 = 3.75 Hz`, or `7.5 Hz` at 60 fps) enters the seizure-risk band, so gating it behind an explicit terminal confirmation is appropriate.
+* **Tonnetz & "Dissonance" (`_harmony_at`)**: Projecting chroma onto the 6D tonal centroid via [`librosa.feature.tonnetz`](https://librosa.org/doc/0.11.0/generated/librosa.feature.tonnetz.html) is a solid MIR choice (though `chroma_cqt` handles low-frequency pitch roots better than `chroma_stft`). However, `np.linalg.norm(now - prev) / 0.8` measures **harmonic flux** (frame-to-frame chord movement over a single ~11.6 ms hop), not acoustic dissonance—a sustained harsh cluster yields `dissonance ≈ 0`, while a clean `C → G` change spikes `dissonance`. Likewise, `np.mean(np.abs(now))` is not transposition-invariant across the circle of fifths/thirds; using the Euclidean radii $\sqrt{x_k^2 + y_k^2}$ of the three Tonnetz circles fixes that.
+* **"Phrase Boundaries" (`_pre_analyze_audio`)**: Calling [`librosa.util.peak_pick`](https://librosa.org/doc/0.11.0/generated/librosa.util.peak_pick.html) on 86 Hz RMS frames with `pre_max=post_max=20` (~0.23 s) and `wait=10` (~0.12 s) detects local percussive/dynamic transients rather than musical phrases (which typically span 4–16 bars). Increasing the smoothing window or using spectral/self-similarity novelty will give true structural boundaries.
+* **Trigonometric "Voronoi" (`trig_voronoi_tunnel`)**: The sum of three polar sinusoids is a Chladni-style polar interference wave, not a Voronoi tessellation or 3D projection. Renaming it `polar_harmonic_field` avoids confusion with the seeded Voronoi layer.
+* **Respiratory Pacing**: The `4-4-6-2` extended-exhale cycle (16 s, ~3.75 breaths/min) with sinusoidal acceleration/deceleration and explicit non-straining guidance is physiologically sound for relaxation pacing.
+
+---
+
+### 3. Code & Architecture Review
+
+* **Duplicate gating under safety mode**: In `SVGVisualGenerator.make_frame`, `subharmonic` and `veil` both resolve to `hz = SAFE_TARGET_HZ` when `safety_limit=True`, and `soft_gate = max(...)` makes enabling both identical to enabling either one alone.
+* **Dead or disconnected code**: `breath_cycle()`, `SacredAnalyzer._normalize()`, `self.global_sentiment`, `self.theme_tags`, and the `shape` parameter in `trig_voronoi_tunnel()` are computed or declared but never consumed by rendering. Connecting `theme_tags` (fire/water/air/earth) and `global_sentiment` to palette selection or layer weights would bring the Whisper/semantic pipeline to life.
+* **Render throughput**: Per-frame `PIL.Image.rotate(..., expand=True)` plus `GaussianBlur` on full HD/4K RGBA arrays runs on CPU even when NVENC is active (since NVENC only accelerates H.264/HEVC encoding). Moving radial/spiral/echo ops to `float32` NumPy arrays and keeping PIL solely for final text/vector overlays—or downsampling the bloom pass to $1/2$ or $1/4$ resolution before blurring—will dramatically speed up 1080p and 4K renders.
+
+---
+
+### 4. Prioritized Next Steps
+
+1. Fix the `blur_np` alpha compositing bug and toroidal `_make_voronoi_seed` wrapping first—both are 3–5 line changes with immediate visual payoff.
+2. Normalize `self.r` by `min(width, height)` and balance the echo filter weights (`1 - alpha * decay`) so circular geometry and brightness stay consistent across aspect ratios.
+3. Rename `dissonance` $\to$ `harmonic_flux` (or add spectral flatness/roughness) and switch `harmonic_tilt` to circle-radius norms for transposition invariance.
+
+If you'd like, I can draft a clean patch for the math and compositing fixes or help wire `theme_tags` and `global_sentiment` into the visual profiles.
