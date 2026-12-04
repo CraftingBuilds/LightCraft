@@ -1,3 +1,13 @@
+<<<<<<< HEAD
 [submodule "LC-renders-masters"]
 	path = LC-renders-masters
 	url = https://github.com/Dictation2897/LC-renders-masters.git
+=======
+[submodule "Smith-Equivalence-App"]
+	path = Smith-Equivalence-App
+	url = git@github.com:CraftingBuilds/Smith-Equivalence-App.git
+
+[submodule "LC-renders-masters"]
+	path = LC-renders-masters
+	url = https://github.com/Dictation2897/LC-renders-masters
+>>>>>>> a90554cac7f08585211fe0778ac822d1d8fdb1d4
